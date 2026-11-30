@@ -1,0 +1,24 @@
+// Memory.hdl - Capstone Project, K = 50
+// Memory map:
+//   0     - 16383 : RAM16K   (address[14] = 0)
+//   16384 - 24575 : Screen   (address[14..13] = 10)
+//   24576         : Keyboard (address[14..13] = 11)
+CHIP Memory {
+    IN in[16], load, address[15];
+    OUT out[16];
+
+    PARTS:
+    // Step 1: send "load" to the correct device
+    DMux(in=load, sel=address[14], a=loadRam, b=loadIO);
+    DMux(in=loadIO, sel=address[13], a=loadScreen, b=loadKbd);
+
+    // Step 2: the three devices
+    RAM16K(in=in, load=loadRam, address=address[0..13], out=ramOut);
+    Screen(in=in, load=loadScreen, address=address[0..12], out=screenOut);
+    Keyboard(out=kbdOut);
+
+    // Step 3: choose which output to show
+    // 00,01 -> RAM   10 -> Screen   11 -> Keyboard
+    Mux4Way16(a=ramOut, b=ramOut, c=screenOut, d=kbdOut,
+              sel=address[13..14], out=out);
+}

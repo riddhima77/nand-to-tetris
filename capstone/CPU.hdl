@@ -1,0 +1,45 @@
+// CPU.hdl - Capstone Project, K = 50
+// Note: built-in ARegister and DRegister are used (CPU.tst reads DRegister[]).
+CHIP CPU {
+    IN  inM[16], instruction[16], reset;
+    OUT outM[16], writeM, addressM[15], pc[15];
+
+    PARTS:
+    // instruction[15]: 0 = A-instruction, 1 = C-instruction
+    Not(in=instruction[15], out=isA);
+
+    // ---------- A register ----------
+    Mux16(a=instruction, b=aluOut, sel=instruction[15], out=aIn);
+    And(a=instruction[15], b=instruction[5], out=destA);      // d1
+    Or(a=isA, b=destA, out=loadA);
+    ARegister(in=aIn, load=loadA, out=aOut, out[0..14]=addressM);
+
+    // ---------- D register ----------
+    And(a=instruction[15], b=instruction[4], out=loadD);      // d2
+    DRegister(in=aluOut, load=loadD, out=dOut);
+
+    // ---------- ALU ----------
+    // a-bit (instruction[12]) chooses A or M
+    Mux16(a=aOut, b=inM, sel=instruction[12], out=aOrM);
+    ALU(x=dOut, y=aOrM,
+        zx=instruction[11], nx=instruction[10],
+        zy=instruction[9],  ny=instruction[8],
+        f=instruction[7],   no=instruction[6],
+        out=aluOut, out=outM, zr=zr, ng=ng);
+
+    // ---------- write to memory ----------
+    And(a=instruction[15], b=instruction[3], out=writeM);     // d3
+
+    // ---------- jump ----------
+    Or(a=zr, b=ng, out=zrOrNg);
+    Not(in=zrOrNg, out=pos);                       // out > 0
+    And(a=instruction[2], b=ng,  out=jlt);         // j1
+    And(a=instruction[1], b=zr,  out=jeq);         // j2
+    And(a=instruction[0], b=pos, out=jgt);         // j3
+    Or(a=jlt, b=jeq, out=jle);
+    Or(a=jle, b=jgt, out=anyJump);
+    And(a=instruction[15], b=anyJump, out=jump);
+
+    // ---------- program counter ----------
+    PC(in=aOut, load=jump, inc=true, reset=reset, out[0..14]=pc);
+}
